@@ -88,6 +88,12 @@ add_executable(enjima_benchmarks main.cpp
         enjima/benchmarks/workload/operators/InMemoryFixedRateYSBSourceOperator.h
         enjima/benchmarks/workload/operators/InMemoryFixedRateLRBSourceOperator.h
         enjima/benchmarks/workload/operators/InMemoryFixedRateNYTSourceOperator.h
+        enjima/benchmarks/workload/operators/NEXMarkGeneratorModel.h
+        enjima/benchmarks/workload/operators/InMemoryFixedRateSourceOperator.h
+        enjima/benchmarks/workload/operators/InMemoryFixedRateSourceOperator.tpp
+        enjima/benchmarks/workload/operators/InMemoryFixedRateNEXMarkBidSourceOperator.h
+        enjima/benchmarks/workload/operators/InMemoryFixedRateNEXMarkAuctionSourceOperator.h
+        enjima/benchmarks/workload/operators/InMemoryFixedRateNEXMarkPersonSourceOperator.h
         enjima/benchmarks/workload/YSBSourceBenchmark.h
         enjima/benchmarks/workload/YSBSourceBenchmark.tpp
         enjima/benchmarks/workload/YSBFilterBenchmark.h
@@ -96,6 +102,9 @@ add_executable(enjima_benchmarks main.cpp
         enjima/benchmarks/workload/MixedWorkloadLRBYSB.tpp
         enjima/benchmarks/workload/MixedWorkloadYSBNYT.h
         enjima/benchmarks/workload/MixedWorkloadYSBNYT.tpp
+        enjima/benchmarks/workload/functions/NEXMarkFunctions.h
+        enjima/benchmarks/workload/NEXMarkBenchmark.h
+        enjima/benchmarks/workload/NEXMarkBenchmark.tpp
 )
 
 target_link_libraries(enjima_benchmarks debug EnjimaDebug TBB::tbb yaml-cpp::yaml-cpp)
