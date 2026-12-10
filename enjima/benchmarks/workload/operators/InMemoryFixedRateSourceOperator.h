@@ -34,7 +34,8 @@ namespace enjima::workload::operators {
 
         InMemoryFixedRateSourceOperator(enjima::operators::OperatorID opId, const std::string& opName,
                 uint64_t latencyRecordEmitPeriodMs, uint64_t maxInputRate, uint64_t srcReservoirCapacity,
-                uint64_t minInputRate = 0, const std::string& stepSizeStr = "0", uint64_t shiftInterval = 0);
+                uint64_t minInputRate = 0, const std::string& stepSizeStr = "0", uint64_t shiftInterval = 0,
+                bool useProcessingLatency = false);
 
         ~InMemoryFixedRateSourceOperator() override;
 
@@ -76,6 +77,7 @@ namespace enjima::workload::operators {
         uint64_t currentEmittedInMs_{0};
         uint64_t nextEmitStartUs_{0};
         uint8_t workloadType_{InMemoryFixedRateSourceOperator::kConstantRate_};
+        const bool useProcessingLatency_{false};
 
         // Generator member variables (keep eventGenThread_ last)
         std::promise<void> readyPromise_;

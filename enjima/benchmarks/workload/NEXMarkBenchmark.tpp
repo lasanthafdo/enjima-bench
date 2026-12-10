@@ -284,9 +284,6 @@ namespace enjima::benchmarks::workload {
     void NEXMarkBenchmark<Duration>::SetUpPipeline(uint64_t latencyRecEmitPeriodMs, uint64_t maxInputRate,
             const bool generateWithEmit, const bool useProcessingLatency)
     {
-        if (useProcessingLatency) {
-            throw WorkloadException("Processing latency mode is not supported for NEXMark benchmark.");
-        }
         if (generateWithEmit) {
             throw WorkloadException("Generate with emit mode is not supported for NEXMark benchmark.");
         }
@@ -334,7 +331,8 @@ namespace enjima::benchmarks::workload {
                 operators::OperatorID bidSrcOpId = executionEngine_->GetNextOperatorId();
                 auto uPtrBidSrcOp = std::make_unique<FixedRateNEXMarkBidSrcOpT<Duration>>(bidSrcOpId,
                         GetSuffixedOperatorName(srcOpName_, jobIdSuffixStr), latencyRecEmitPeriodMs, q8nsBidRate,
-                        bidReservoirCapacity, this->minInputRate_, this->stepSize_, this->shiftIntervalMs_);
+                        bidReservoirCapacity, this->minInputRate_, this->stepSize_, this->shiftIntervalMs_,
+                        useProcessingLatency);
                 uPtrBidSrcOp->PopulateEventCache(kQ8NSBidCacheSize,
                         functions::NEXMarkGeneratorConfig::BidAndAuctionOnly(), &bidEventCache_);
                 fixedRateBidSrcOpPtrMap_.emplace(jobIdSuffix, uPtrBidSrcOp.get());
@@ -343,7 +341,7 @@ namespace enjima::benchmarks::workload {
                 auto uPtrAuctionSrcOp = std::make_unique<FixedRateNEXMarkAuctionSrcOpT<Duration>>(auctionSrcOpId,
                         GetSuffixedOperatorName(srcOpName_, jobIdSuffixStr) + "_auction", latencyRecEmitPeriodMs,
                         q8nsAuctionRate, auctionReservoirCapacity, this->minInputRate_, this->stepSize_,
-                        this->shiftIntervalMs_);
+                        this->shiftIntervalMs_, useProcessingLatency);
                 uPtrAuctionSrcOp->PopulateEventCache(kQ8NSAuctionCacheSize,
                         functions::NEXMarkGeneratorConfig::BidAndAuctionOnly(), &auctionEventCache_);
                 fixedRateAuctionSrcOpPtrMap_.emplace(jobIdSuffix, uPtrAuctionSrcOp.get());
@@ -359,7 +357,8 @@ namespace enjima::benchmarks::workload {
                 auto personSrcOpId = executionEngine_->GetNextOperatorId();
                 auto uPtrPersonSrcOp = std::make_unique<FixedRateNEXMarkPersonSrcOpT<Duration>>(personSrcOpId,
                         GetSuffixedOperatorName(srcOpName_, jobIdSuffixStr), latencyRecEmitPeriodMs, q8PersonRate,
-                        personReservoirCapacity, this->minInputRate_, this->stepSize_, this->shiftIntervalMs_);
+                        personReservoirCapacity, this->minInputRate_, this->stepSize_, this->shiftIntervalMs_,
+                        useProcessingLatency);
                 uPtrPersonSrcOp->PopulateEventCache(kQ8PersonCacheSize,
                         functions::NEXMarkGeneratorConfig::PersonAndAuctionOnly(), &personEventCache_);
                 fixedRatePersonSrcOpPtrMap_.emplace(jobIdSuffix, uPtrPersonSrcOp.get());
@@ -368,7 +367,7 @@ namespace enjima::benchmarks::workload {
                 auto uPtrAuctionSrcOp = std::make_unique<FixedRateNEXMarkAuctionSrcOpT<Duration>>(auctionSrcOpId,
                         GetSuffixedOperatorName(srcOpName_, jobIdSuffixStr) + "_auction", latencyRecEmitPeriodMs,
                         q8AuctionRate, auctionReservoirCapacity, this->minInputRate_, this->stepSize_,
-                        this->shiftIntervalMs_);
+                        this->shiftIntervalMs_, useProcessingLatency);
                 uPtrAuctionSrcOp->PopulateEventCache(kQ8AuctionCacheSize,
                         functions::NEXMarkGeneratorConfig::PersonAndAuctionOnly(), &auctionEventCache_);
                 fixedRateAuctionSrcOpPtrMap_.emplace(jobIdSuffix, uPtrAuctionSrcOp.get());
@@ -379,7 +378,8 @@ namespace enjima::benchmarks::workload {
                 auto srcOpId = executionEngine_->GetNextOperatorId();
                 auto uPtrSrcOp = std::make_unique<FixedRateNEXMarkBidSrcOpT<Duration>>(srcOpId,
                         GetSuffixedOperatorName(srcOpName_, jobIdSuffixStr), latencyRecEmitPeriodMs, maxInputRate,
-                        this->srcReservoirCapacity_, this->minInputRate_, this->stepSize_, this->shiftIntervalMs_);
+                        this->srcReservoirCapacity_, this->minInputRate_, this->stepSize_, this->shiftIntervalMs_,
+                        useProcessingLatency);
                 uPtrSrcOp->PopulateEventCache(kDefaultEventCacheSize, {}, &bidEventCache_);
                 fixedRateBidSrcOpPtrMap_.emplace(jobIdSuffix, uPtrSrcOp.get());
 

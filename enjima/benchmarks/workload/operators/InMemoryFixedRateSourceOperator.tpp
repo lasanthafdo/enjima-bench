@@ -18,11 +18,11 @@ namespace enjima::workload::operators {
     InMemoryFixedRateSourceOperator<TOutput, Duration, TGenFunc>::InMemoryFixedRateSourceOperator(
             enjima::operators::OperatorID opId, const std::string& opName, uint64_t latencyRecordEmitPeriodMs,
             uint64_t maxInputRate, uint64_t srcReservoirCapacity, uint64_t minInputRate,
-            const std::string& stepSizeStr, uint64_t shiftInterval)
+            const std::string& stepSizeStr, uint64_t shiftInterval, bool useProcessingLatency)
         : enjima::operators::LatencyTrackingSourceOperator<TOutput, Duration>(opId, opName, latencyRecordEmitPeriodMs),
           currentMaxEmitRatePerMs_(maxInputRate / 1000), minEmitRatePerMs_(minInputRate / 1000),
           maxEmitRatePerMs_(maxInputRate / 1000), shiftIntervalMs_(shiftInterval),
-          srcReservoirCapacity_(srcReservoirCapacity),
+          useProcessingLatency_(useProcessingLatency), srcReservoirCapacity_(srcReservoirCapacity),
           eventReservoir_(
                   static_cast<RecordT*>(aligned_alloc(ENJIMA_BUFFER_ALIGNMENT, sizeof(RecordT) * srcReservoirCapacity)))
     {
@@ -72,6 +72,21 @@ namespace enjima::workload::operators {
     template<typename TOutput, typename Duration, functions::EventGenFuncT<TOutput> TGenFunc>
     bool InMemoryFixedRateSourceOperator<TOutput, Duration, TGenFunc>::EmitEvent(core::OutputCollector* collector)
     {
+        if (useProcessingLatency_) {
+            const auto currentTime = runtime::GetSystemTimeMillis();
+            if (currentTime >= (this->latencyRecordLastEmittedAt_ + this->latencyRecordEmitPeriodMs_)) {
+#if ENJIMA_METRICS_LEVEL >= 3
+                auto metricsVec = new std::vector<uint64_t>;
+                metricsVec->emplace_back(runtime::GetSystemTimeMicros());
+                collector->Collect(
+                        RecordT(RecordT::RecordType::kLatency, runtime::GetSystemTime<Duration>(), metricsVec));
+#else
+                collector->Collect(RecordT(RecordT::RecordType::kLatency, runtime::GetSystemTime<Duration>()));
+#endif
+                this->latencyRecordLastEmittedAt_ = currentTime;
+                return true;
+            }
+        }
         if (cachedWriteIdx_.load(std::memory_order::acquire) > cachedReadIdx_.load(std::memory_order::acquire)) {
             auto readBeginIdx = cachedReadIdx_.load(std::memory_order::acquire) % srcReservoirCapacity_;
             auto nextRecord = eventReservoir_[readBeginIdx];
@@ -86,9 +101,26 @@ namespace enjima::workload::operators {
     uint32_t InMemoryFixedRateSourceOperator<TOutput, Duration, TGenFunc>::EmitBatch(const uint32_t maxRecordsToWrite,
             [[maybe_unused]] void* outputBuffer, core::OutputCollector* collector)
     {
+        uint32_t numLatencyRecordsOut = 0;
+        if (useProcessingLatency_ && maxRecordsToWrite > 0) {
+            const auto currentTime = runtime::GetSystemTimeMillis();
+            if (currentTime >= (this->latencyRecordLastEmittedAt_ + this->latencyRecordEmitPeriodMs_)) {
+#if ENJIMA_METRICS_LEVEL >= 3
+                auto metricsVec = new std::vector<uint64_t>;
+                metricsVec->emplace_back(runtime::GetSystemTimeMicros());
+                collector->Collect(
+                        RecordT(RecordT::RecordType::kLatency, runtime::GetSystemTime<Duration>(), metricsVec));
+#else
+                collector->Collect(RecordT(RecordT::RecordType::kLatency, runtime::GetSystemTime<Duration>()));
+#endif
+                this->latencyRecordLastEmittedAt_ = currentTime;
+                numLatencyRecordsOut = 1;
+            }
+        }
         const auto numRecordsToCopy =
-                std::min(maxRecordsToWrite, static_cast<uint32_t>(cachedWriteIdx_.load(std::memory_order::acquire) -
-                                                                  cachedReadIdx_.load(std::memory_order::acquire)));
+                std::min(maxRecordsToWrite - numLatencyRecordsOut,
+                        static_cast<uint32_t>(cachedWriteIdx_.load(std::memory_order::acquire) -
+                                              cachedReadIdx_.load(std::memory_order::acquire)));
         if (numRecordsToCopy > 0) {
             const auto currentCachedReadIdx = cachedReadIdx_.load(std::memory_order::acquire);
             auto readBeginIdx = currentCachedReadIdx % srcReservoirCapacity_;
@@ -107,7 +139,7 @@ namespace enjima::workload::operators {
             }
             cachedReadIdx_.store(currentCachedReadIdx + numRecordsToCopy, std::memory_order::release);
         }
-        return numRecordsToCopy;
+        return numRecordsToCopy + numLatencyRecordsOut;
     }
 
     template<typename TOutput, typename Duration, functions::EventGenFuncT<TOutput> TGenFunc>
@@ -119,6 +151,20 @@ namespace enjima::workload::operators {
     template<typename TOutput, typename Duration, functions::EventGenFuncT<TOutput> TGenFunc>
     bool InMemoryFixedRateSourceOperator<TOutput, Duration, TGenFunc>::GenerateQueueRecord(RecordT& outputRecord)
     {
+        if (useProcessingLatency_) {
+            const auto currentTime = runtime::GetSystemTimeMillis();
+            if (currentTime >= (this->latencyRecordLastEmittedAt_ + this->latencyRecordEmitPeriodMs_)) {
+#if ENJIMA_METRICS_LEVEL >= 3
+                auto metricsVec = new std::vector<uint64_t>;
+                metricsVec->emplace_back(runtime::GetSystemTimeMicros());
+                outputRecord = RecordT(RecordT::RecordType::kLatency, runtime::GetSystemTime<Duration>(), metricsVec);
+#else
+                outputRecord = RecordT(RecordT::RecordType::kLatency, runtime::GetSystemTime<Duration>());
+#endif
+                this->latencyRecordLastEmittedAt_ = currentTime;
+                return true;
+            }
+        }
         if (cachedWriteIdx_.load(std::memory_order::acquire) > cachedReadIdx_.load(std::memory_order::acquire)) {
             auto readBeginIdx = cachedReadIdx_.load(std::memory_order::acquire) % srcReservoirCapacity_;
             outputRecord = eventReservoir_[readBeginIdx];
@@ -154,7 +200,7 @@ namespace enjima::workload::operators {
                 auto leftToEmitInMs = currentMaxEmitRatePerMs_ > currentEmittedInMs_
                                               ? currentMaxEmitRatePerMs_ - currentEmittedInMs_
                                               : 0;
-                if (leftToEmitInMs > 0 && !this->emitLatencyMarker_ &&
+                if (!useProcessingLatency_ && leftToEmitInMs > 0 && !this->emitLatencyMarker_ &&
                         currentTimeMillis >= this->latencyRecordLastEmittedAt_ + this->latencyRecordEmitPeriodMs_) {
                     this->latencyMarkerTime_ = runtime::GetSystemTime<Duration>();
                     this->emitLatencyMarker_ = true;
