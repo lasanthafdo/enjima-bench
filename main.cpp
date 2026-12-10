@@ -4,6 +4,7 @@
 #include "enjima/benchmarks/workload/MixedWorkloadAll.h"
 #include "enjima/benchmarks/workload/MixedWorkloadLRBYSB.h"
 #include "enjima/benchmarks/workload/MixedWorkloadYSBNYT.h"
+#include "enjima/benchmarks/workload/NEXMarkBenchmark.h"
 #include "enjima/benchmarks/workload/NewYorkTaxiBenchmark.h"
 #include "enjima/benchmarks/workload/NewYorkTaxiDQBenchmark.h"
 #include "enjima/benchmarks/workload/NewYorkTaxiOptimizedDQBenchmark.h"
@@ -152,7 +153,8 @@ int main(int argc, const char** argv)
         }
 
         std::set<std::string> validBenchmarks{"YSB", "LRB", "YSBSB", "YSBFIL", "LRBVB", "NYT", "NYTDQ", "NYTODQ",
-                "MIXEDLRBYSB", "MIXEDYSBNYT", "MIXEDALL"};
+                "MIXEDLRBYSB", "MIXEDYSBNYT", "MIXEDALL", "NEXMARKQ1", "NEXMARKQ2", "NEXMARKQ5", "NEXMARKQ5NS",
+                "NEXMARKQ8", "NEXMARKQ8NS"};
         if (!validBenchmarks.contains(benchmark)) {
             throw WorkloadException("Invalid benchmark name: " + benchmark);
         }
@@ -321,6 +323,37 @@ int main(int argc, const char** argv)
                     benchmarkPtr = new MixedWorkloadAll;
                     dynamic_cast<MixedWorkloadAll<>*>(benchmarkPtr)->SetLRBDataPath(dataPath);
                     dynamic_cast<MixedWorkloadAll<>*>(benchmarkPtr)->SetNYTDataPath(additionalDataPath);
+                }
+            }
+            else if (benchmark.starts_with("NEXMARKQ")) {
+                NEXMarkQuery qType;
+                if (benchmark == "NEXMARKQ1") {
+                    qType = NEXMarkQuery::kQ1CurrencyConversion;
+                }
+                else if (benchmark == "NEXMARKQ2") {
+                    qType = NEXMarkQuery::kQ2Selection;
+                }
+                else if (benchmark == "NEXMARKQ5") {
+                    qType = NEXMarkQuery::kQ5HotItems;
+                }
+                else if (benchmark == "NEXMARKQ5NS") {
+                    qType = NEXMarkQuery::kQ5MultiStageNS;
+                }
+                else if (benchmark == "NEXMARKQ8") {
+                    qType = NEXMarkQuery::kQ8MonitorNewUsers;
+                }
+                else if (benchmark == "NEXMARKQ8NS") {
+                    qType = NEXMarkQuery::kQ8NS;
+                }
+                else {
+                    throw WorkloadException("Invalid NEXMark benchmark name specified!");
+                }
+
+                if (latencyRecResolution == "Micros") {
+                    benchmarkPtr = new NEXMarkBenchmark<std::chrono::microseconds>(qType);
+                }
+                else {
+                    benchmarkPtr = new NEXMarkBenchmark<>(qType);
                 }
             }
             else {
